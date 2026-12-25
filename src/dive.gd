@@ -10,6 +10,7 @@ const FIELD = Rect2(56,132,1168,506)
 @onready var sub = $Sub
 @onready var w = $World
 @onready var ui = $HUD
+var enemies=[]
 var ocean=preload("res://src/ocean.gd").new()
 var menu = preload("res://src/menu.gd").new()
 var level = 0
@@ -76,6 +77,10 @@ func load_dive(i):
 	sub.scale_facing=1
 	gate=vec(d[3])
 	pearls=d[4].map(vec)
+	enemies.clear()
+	if d.size()>8:
+		for spec in d[8]:
+			enemies.append(preload("res://src/guardian.gd").new(spec,pearls.size()))
 	rocks=d[5]
 	mines=d[6].map(vec)
 	for rock in rocks:
@@ -114,13 +119,17 @@ func finish_shot():
 	state="ready" if shots>0 else "lost"
 
 func _physics_process(dt):
-	if menu.screen!="" or paused or state!="moving":return
+	if menu.screen!="" or paused:return
+	var caught=false
+	for enemy in enemies:
+		if enemy.update(dt,sub.position,pearls.size()):caught=true
+	if state!="moving":return
 	trail.push_front(sub.position)
 	if trail.size()>35:trail.pop_back()
 	ocean.apply(sub,dt)
 	sub.advance(dt)
 	var p=sub.position
-	for m in mines:
+	for m in mines+[p] if caught else mines:
 		if p.distance_to(m)<36:
 			bursts.append([p,t,RED])
 			sub.position=checkpoint
@@ -216,6 +225,7 @@ func glow(p,r,c):
 func paint():
 	panel(w,FIELD,Color("00143211"),Color("5cdee65c"),12)
 	ocean.paint(w,t)
+	for enemy in enemies:enemy.paint(w)
 	for a in rocks:
 		var p=vec(a)
 		var r=a[2]
@@ -320,6 +330,8 @@ func hud():
 	if level==1:msg="Bounce off rocks and walls  •  The last circle marks your stop"
 	if level>=2:msg="Avoid red mines  •  A hit costs one boost and resets that shot"
 	if ocean.zones:msg="Blue currents bend your path   /   Violet rings teleport your sub"
+	if enemies:
+		msg={"shark":"Sharks chase you near their nest","jelly":"Slip past the patrolling jellyfish","eel":"Launch between the electric pulses","kraken":"Kraken   /   Each pearl breaks one heart. Dodge the red pulse!"}[enemies[0].kind]
 	if pearls.is_empty():msg="Exit open  •  Reach the gold ring"
 	if state=="aim":msg="Power  %d%%     •     Right-click to cancel"%roundi(aim.length()/1.8)
 	panel(ui,Rect2(250,654,780,48),Color("06182dec"),Color("245167"),24)
