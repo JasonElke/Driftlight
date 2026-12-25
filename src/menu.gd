@@ -4,6 +4,7 @@ var screen=""
 var buttons=[]
 var focus=0
 var page=0
+var workshop=preload("res://src/workshop.gd").new()
 const MINT=Color("63ffe0")
 const INK=Color("071c31")
 
@@ -33,12 +34,15 @@ func line(y,text,size,c=Color.WHITE):
 
 func column(items):
 	for i in items.size():
-		add(Rect2(440,264+i*61,400,50),items[i][0],items[i][1])
+		add(Rect2(440,254+i*56,400,50),items[i][0],items[i][1])
 
 func paint():
 	if screen=="":return
 	buttons.clear()
 	draw_rect(Rect2(0,0,1280,720),Color("02172c44"))
+	if screen=="workshop":
+		workshop.paint(self)
+		return
 	line(85,"D R I F T L I G H T      /      D I V E   C O N T R O L",16,MINT)
 	match screen:
 		"home":
@@ -48,6 +52,7 @@ func paint():
 				["Campaign",func():show_screen("map")],
 				["Expeditions",func():show_screen("runs")],
 				["Hangar",func():show_screen("hangar")],
+				["Workshop",func():show_screen("workshop")],
 				["Settings",func():show_screen("settings")],
 				["Quit",func():get_tree().quit()]])
 		"runs":
@@ -95,6 +100,10 @@ func fullscreen():
 
 func handle(e):
 	if buttons.is_empty():return
+	if screen=="workshop" and e is InputEventMouseButton and e.pressed and e.button_index in [1,2] and game.FIELD.has_point(e.position):
+		workshop.change(e.position,e.button_index==2)
+		queue_redraw()
+		return
 	var activate=false
 	if e is InputEventMouseMotion or e is InputEventMouseButton:
 		for i in buttons.size():

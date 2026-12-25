@@ -1,0 +1,15 @@
+extends SceneTree
+func _initialize():
+	var w=load("res://src/workshop.gd").new()
+	var original=w.data.duplicate(true)
+	w.change(Vector2(301,470),false)
+	assert(w.data[4].size()==3)
+	w.restore(JSON.stringify(original))
+	assert(w.data[4].size()==2)
+	w.restore('["Workshop",4,[1,3],[],[],[],[]]')
+	assert(w.data[4].size()==2)
+	var path=w.planner.solve(w.data)
+	assert(path.size()>=4 and path.size()<=8)
+	for j in range(1,path.size()):assert(w.planner.clear(path[j-1],path[j]))
+	print("PASS: editor, validation and shortest pearl tour")
+	quit()

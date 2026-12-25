@@ -82,6 +82,7 @@ func perk(id):
 
 func retry():
 	if mode=="campaign":load_dive(level)
+	elif mode=="custom":enter(current,0)
 	else:begin_run(mode=="daily")
 
 func enter(d,i):
@@ -197,6 +198,7 @@ func _physics_process(dt):
 
 func next():
 	if paused:paused=false
+	elif mode=="custom":menu.show_screen("workshop")
 	elif state=="won" and mode=="endless":menu.show_screen("perk")
 	elif state=="won" and mode=="daily":menu.show_screen("home")
 	elif state=="won":load_dive((level+1)%DATA.data.size())
@@ -217,6 +219,8 @@ func _input(e):
 	if e.is_action_pressed("ui_cancel"):toggle_pause()
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
+			KEY_E:
+				if mode=="custom":menu.show_screen("workshop")
 			KEY_Z:
 				if locker.active==4 and locker.charge and shots<int(current[1]) and state in ["ready","lost"] and not paused:
 					sub.position=checkpoint
@@ -379,6 +383,7 @@ func hud():
 	if ocean.zones:msg="Blue currents bend your path   /   Violet rings teleport your sub"
 	if enemies:
 		msg={"shark":"Sharks chase you near their nest","jelly":"Slip past the patrolling jellyfish","eel":"Launch between the electric pulses","kraken":"Kraken   /   Each pearl breaks one heart. Dodge the red pulse!"}[enemies[0].kind]
+	if mode=="custom":msg="Test dive   /   R to retry   /   E to edit"
 	if mode=="endless":msg="Depth %d   /   %d shields   /   Collect pearls to earn a perk"%[expedition.depth,expedition.shields]
 	if mode=="daily":msg="Daily challenge   /   "+expedition.date+" UTC   /   Standard hull"
 	if pearls.is_empty():msg="Exit open  •  Reach the gold ring"
@@ -396,6 +401,9 @@ func hud():
 	if mode!="campaign" and not paused:desc="Boosts left   %d"%shots if state=="won" else "Start a new run"
 	label(390,378,desc,18,WHITE,false,500)
 	panel(ui,Rect2(490,415,300,62),MINT,MINT)
+	if mode=="custom" and not paused:
+		label(490,454,"Edit layout",22,Color("052135"),false,300)
+		return
 	if mode!="campaign" and state=="won":
 		label(490,454,"Choose upgrade" if mode=="endless" else "Home",22,Color("052135"),false,300)
 		return
