@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+[ext_resource type="Script" path="res://src/sub.gd" id="1"]
+[sub_resource type="CircleShape2D" id="Hull"]
+radius = 16.0
+
+[node name="Sub" type="CharacterBody2D"]
+script = ExtResource("1")
+motion_mode = 1
+[node name="Hull" type="CollisionShape2D" parent="."]
+shape = SubResource("Hull")
