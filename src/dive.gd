@@ -10,6 +10,7 @@ const FIELD = Rect2(56,132,1168,506)
 @onready var sub = $Sub
 @onready var w = $World
 @onready var ui = $HUD
+var menu = preload("res://src/menu.gd").new()
 var level = 0
 var shots = 0
 var pearls = []
@@ -34,6 +35,7 @@ func vec(p):
 	return Vector2(p[0],p[1])
 
 func _ready():
+	add_child(menu)
 	font.base_font=FONT
 	font.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("wght"):700}
 	w.draw.connect(paint)
@@ -42,7 +44,9 @@ func _ready():
 	sub.ricochet.connect(func(): tone(183,.08))
 	profile.load(profile_path)
 	muted=profile.get_value("audio","mute",false)
-	load_dive(profile.get_value("game","current",0))
+	if profile.get_value("video","fullscreen",false):DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	load_dive(clampi(profile.get_value("game","current",0),0,DATA.data.size()-1))
+	menu.show_screen("home")
 
 func solid(shape,p):
 	var body=StaticBody2D.new()
@@ -53,6 +57,7 @@ func solid(shape,p):
 	w.add_child(body)
 
 func load_dive(i):
+	menu.show_screen("")
 	level=i
 	var d=DATA.data[i]
 	for child in w.get_children():
@@ -88,7 +93,7 @@ func tone(freq,duration):
 	var bytes=PackedByteArray()
 	for i in int(duration*22050):
 		var x=i/22050.
-		bytes.append(int(35*sin(TAU*freq*x)*(1.-x/duration)**2)&255)
+		bytes.append(int(28*(sin(TAU*freq*x)+.25*sin(TAU*freq*2.01*x))*minf(1,x*200)*(1.-x/duration)**2)&255)
 	sound.data=bytes
 	$Sound.stream=sound
 	$Sound.play()
@@ -105,7 +110,7 @@ func finish_shot():
 	state="ready" if shots>0 else "lost"
 
 func _physics_process(dt):
-	if paused or state!="moving":return
+	if menu.screen!="" or paused or state!="moving":return
 	trail.push_front(sub.position)
 	if trail.size()>35:trail.pop_back()
 	sub.advance(dt)
@@ -143,6 +148,12 @@ func toggle_pause():
 	paused=!paused
 
 func _input(e):
+	if menu.screen!="":
+		menu.handle(e)
+		return
+	if e is InputEventKey and e.pressed and e.keycode==KEY_H:
+		menu.show_screen("home")
+		return
 	if e.is_action_pressed("ui_cancel"):toggle_pause()
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
@@ -155,11 +166,13 @@ func _input(e):
 		if e.button_index==2 and state=="aim":state="ready"
 		if e.button_index!=1:return
 		if e.pressed:
-			if e.position.y<110 and e.position.x>=1040:
+			if e.position.y<110 and e.position.x<332:
+				menu.show_screen("home")
+			elif e.position.y<110 and e.position.x>=1040:
 				if e.position.x<1100:mute()
 				elif e.position.x<1162:load_dive(level)
 				else:toggle_pause()
-			elif paused or state in ["won","lost"]:
+			elif menu.screen!="" or paused or state in ["won","lost"]:
 				if Rect2(490,415,300,62).has_point(e.position):next()
 			elif state=="ready":
 				start=e.position
@@ -176,7 +189,7 @@ func mute():
 	profile.save(profile_path)
 
 func _process(dt):
-	if not paused:
+	if not paused and menu.screen=="":
 		t+=dt
 		if state!="moving" and trail.size():trail.pop_back()
 		bursts=bursts.filter(func(b): return t-b[1]<.55)
@@ -310,7 +323,7 @@ func hud():
 	label(390,275,"DIVE  %02d"%(level+1),16,MINT,true,500)
 	var title="Paused" if paused else ("Out of boosts" if state=="lost" else ("Ocean cleared!" if level==5 else "Dive complete"))
 	label(390,338,title,40,WHITE,false,500)
-	var desc="R to restart   /   M for sound" if paused else ("Try a shorter drag for finer control" if state=="lost" else "Boosts left   %d     /     Best   %d"%[shots,profile.get_value("best",str(level),0)])
+	var desc="R to restart   /   H for home" if paused else ("Try a shorter drag for finer control" if state=="lost" else "Boosts left   %d     /     Best   %d"%[shots,profile.get_value("best",str(level),0)])
 	label(390,378,desc,18,WHITE,false,500)
 	panel(ui,Rect2(490,415,300,62),MINT,MINT)
 	label(490,454,"Resume" if paused else ("Retry" if state=="lost" else ("Play again" if level==5 else "Next dive")),22,Color("052135"),false,300)
