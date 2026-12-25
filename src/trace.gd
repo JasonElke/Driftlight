@@ -13,7 +13,7 @@ func trace(p,v,rocks,zones):
 	for tick in 300:
 		if velocity.length()<.001:break
 		ocean.apply(self,DT)
-		position+=velocity.normalized()*(velocity.length()*DT-260*DT*DT)
+		position+=velocity.normalized()*maxf(0.,velocity.length()*DT-260*DT*DT)
 		var limit=position.clamp(Vector2(72,148),Vector2(1208,622))
 		if limit.x!=position.x:velocity.x*=-1
 		if limit.y!=position.y:velocity.y*=-1

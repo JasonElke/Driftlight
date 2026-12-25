@@ -45,7 +45,7 @@ public:
                 v=(v+flow*dt).normalized()*speed;
             }
             warped=portal;
-            p+=v.normalized()*(speed*dt-drag*dt*dt*.5f);
+            p+=v.normalized()*std::max(0.f,speed*dt-drag*dt*dt*.5f);
             // Mirror the hull across the four inner limits and tangent planes.
             auto wall=[](float &x,float &u,float lo,float hi){
                 if(x<lo || x>hi){x=2*std::clamp(x,lo,hi)-x;u=-u;}

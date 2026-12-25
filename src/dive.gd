@@ -16,6 +16,9 @@ var ocean=preload("res://src/ocean.gd").new()
 var menu = preload("res://src/menu.gd").new()
 var expedition=preload("res://src/expedition.gd").new()
 var mode="campaign"
+var elapsed=0.
+var sonar=0.
+var trial_index=0
 var current=[]
 var level = 0
 var shots = 0
@@ -42,6 +45,7 @@ func vec(p):
 
 func _ready():
 	predictor=ClassDB.instantiate("DriftPredictor") if ClassDB.class_exists("DriftPredictor") else preload("res://src/trace.gd").new()
+	print("Trajectory engine: ",predictor.get_class())
 	add_child(menu)
 	font.base_font=FONT
 	font.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("wght"):700}
@@ -80,8 +84,14 @@ func perk(id):
 	expedition.advance(id)
 	enter(expedition.room(),expedition.depth)
 
+func trial(index):
+	mode="trial"
+	trial_index=index
+	enter(DATA.data[index],index)
+
 func retry():
 	if mode=="campaign":load_dive(level)
+	elif mode=="trial":trial(trial_index)
 	elif mode=="custom":enter(current,0)
 	else:begin_run(mode=="daily")
 
@@ -89,7 +99,10 @@ func enter(d,i):
 	menu.show_screen("")
 	current=d
 	ocean.setup(d,i)
-	$Sea.modulate=ocean.tint
+	$Sea.material.set_shader_parameter("hue",Color(ocean.HUES[ocean.region]))
+	$Sea.material.set_shader_parameter("base",Color(ocean.BASES[ocean.region]))
+	elapsed=0.
+	sonar=0.
 	for child in w.get_children():
 		w.remove_child(child)
 		child.queue_free()
@@ -98,7 +111,7 @@ func enter(d,i):
 		box.size=rect.size
 		solid(box,rect.get_center())
 	locker.equip()
-	if mode=="daily":
+	if mode in ["daily","trial","custom"]:
 		locker.active=0
 		locker.bonus=0
 		locker.radius=34
@@ -109,13 +122,13 @@ func enter(d,i):
 	saved.clear()
 	sub.position=vec(d[2])
 	sub.velocity=Vector2.ZERO
-	sub.scale_facing=1
+	sub.scale_facing=1 if d[2][0]<d[3][0] else -1
 	gate=vec(d[3])
 	pearls=d[4].map(vec)
 	enemies.clear()
 	if d.size()>8:
 		for spec in d[8]:
-			enemies.append(preload("res://src/guardian.gd").new(spec,pearls.size()))
+			enemies.append(preload("res://src/guardian.gd").new(spec,pearls.size(),ocean.region))
 	rocks=d[5]
 	mines=d[6].map(vec)
 	for rock in rocks:
@@ -153,30 +166,36 @@ func finish_shot():
 
 func _physics_process(dt):
 	if menu.screen!="" or paused:return
+	if state in ["won","lost"]:return
+	elapsed+=dt
+	sonar=maxf(0.,sonar-dt)
 	var caught=false
 	for enemy in enemies:
-		if enemy.update(dt,sub.position,pearls.size()):caught=true
+		enemy.update(dt,sub.position,pearls.size())
 	if state!="moving":return
 	trail.push_front(sub.position)
 	if trail.size()>35:trail.pop_back()
 	ocean.apply(sub,dt)
 	sub.advance(dt)
 	var p=sub.position
-	for m in mines+[p] if caught else mines:
-		if p.distance_to(m)<36:
-			bursts.append([p,t,RED])
-			if mode=="endless" and expedition.shields>0:
-				expedition.shields-=1
-				shots+=1
-			elif locker.active==2 and locker.charge:
-				shots+=1
-				locker.charge=false
-			sub.position=checkpoint
-			sub.velocity=Vector2.ZERO
-			pearls=saved.duplicate()
-			tone(70,.46)
-			finish_shot()
-			return
+	for enemy in enemies:
+		if enemy.reach>0 and p.distance_to(enemy.pos)<enemy.reach:caught=true
+	for m in mines:
+		if p.distance_to(m)<36:caught=true
+	if caught:
+		bursts.append([p,t,RED])
+		if mode=="endless" and expedition.shields>0:
+			expedition.shields-=1
+			shots+=1
+		elif locker.active==2 and locker.charge:
+			shots+=1
+			locker.charge=false
+		sub.position=checkpoint
+		sub.velocity=Vector2.ZERO
+		pearls=saved.duplicate()
+		tone(70,.46)
+		finish_shot()
+		return
 	for q in pearls.duplicate():
 		if p.distance_to(q)<locker.radius:
 			pearls.erase(q)
@@ -187,6 +206,7 @@ func _physics_process(dt):
 		state="won"
 		tone(1040,.45)
 		if mode!="campaign":
+			if mode=="trial":profile.set_value("time",str(trial_index),minf(elapsed,profile.get_value("time",str(trial_index),INF)))
 			if mode=="endless":profile.set_value("run","record",maxi(expedition.depth,profile.get_value("run","record",0)))
 			if mode=="daily":profile.set_value("daily",expedition.date,maxi(shots,profile.get_value("daily",expedition.date,-1)))
 			profile.save(profile_path)
@@ -200,7 +220,7 @@ func next():
 	if paused:paused=false
 	elif mode=="custom":menu.show_screen("workshop")
 	elif state=="won" and mode=="endless":menu.show_screen("perk")
-	elif state=="won" and mode=="daily":menu.show_screen("home")
+	elif state=="won" and mode in ["daily","trial"]:menu.show_screen("home")
 	elif state=="won":load_dive((level+1)%DATA.data.size())
 	elif state=="lost":retry()
 
@@ -216,9 +236,15 @@ func _input(e):
 	if e is InputEventKey and e.pressed and e.keycode==KEY_H:
 		menu.show_screen("home")
 		return
-	if e.is_action_pressed("ui_cancel"):toggle_pause()
+	if e.is_action_pressed("ui_cancel"):
+		if state in ["won","lost"]:menu.show_screen("home")
+		else:toggle_pause()
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
+			KEY_S:
+				if sonar==0 and not paused:
+					sonar=4.
+					tone(720,.35)
 			KEY_E:
 				if mode=="custom":menu.show_screen("workshop")
 			KEY_Z:
@@ -331,6 +357,10 @@ func paint():
 	for b in bursts:
 		var f=(t-b[1])/.55
 		for j in 14:w.draw_circle(b[0]+Vector2.from_angle(j*TAU/14)*f*64,4*(1-f),b[2])
+	if ocean.region==4 and sonar<=2:
+		w.draw_rect(FIELD,Color("05082158"))
+	if sonar>2:
+		w.draw_arc(sub.position,(4-sonar)*650,0,TAU,128,Color("6cffee88"),2,true)
 	if state=="aim" and aim.length()>8:
 		preview()
 	elif state=="ready" and mode=="campaign" and level==0 and shots==5:
@@ -376,17 +406,21 @@ func hud():
 			ui.draw_colored_polygon(PackedVector2Array([p+Vector2(-11,-2),p+Vector2(-2,-4),p+Vector2(-9,-12)]),WHITE)
 		if i==2:
 			for dx in [-5,5]:ui.draw_rect(Rect2(p+Vector2(dx-2,-9),Vector2(4,18)),WHITE)
-	label(gate.x-70,gate.y+67,"EXIT" if pearls.is_empty() else "LOCKED",14,GOLD if pearls.is_empty() else WHITE,true,140)
+	label(gate.x-70,minf(gate.y+67,648),"EXIT" if pearls.is_empty() else "LOCKED",14,GOLD if pearls.is_empty() else WHITE,true,140)
 	var msg="Drag anywhere toward your target  •  Release to boost  •  Collect all pearls"
 	if level==1:msg="Bounce off rocks and walls  •  The last circle marks your stop"
 	if level>=2:msg="Avoid red mines  •  A hit costs one boost and resets that shot"
 	if ocean.zones:msg="Blue currents bend your path   /   Violet rings teleport your sub"
 	if enemies:
 		msg={"shark":"Sharks chase you near their nest","jelly":"Slip past the patrolling jellyfish","eel":"Launch between the electric pulses","kraken":"Kraken   /   Each pearl breaks one heart. Dodge the red pulse!"}[enemies[0].kind]
+	if ocean.region==4:msg="S for sonar   /   Reveal the abyss for two seconds"
+	if enemies and enemies[0].kind=="kraken" and ocean.region==4:msg="S for sonar   /   Collect five pearls to defeat the Leviathan"
+	if mode=="trial":msg="Time trial   /   Collect every pearl and reach the exit"
 	if mode=="custom":msg="Test dive   /   R to retry   /   E to edit"
 	if mode=="endless":msg="Depth %d   /   %d shields   /   Collect pearls to earn a perk"%[expedition.depth,expedition.shields]
 	if mode=="daily":msg="Daily challenge   /   "+expedition.date+" UTC   /   Standard hull"
 	if pearls.is_empty():msg="Exit open  •  Reach the gold ring"
+	if mode=="trial":label(60,685,"%.2f s"%elapsed,20,GOLD,true,180)
 	if state=="aim":msg="Power  %d%%     •     Right-click to cancel"%roundi(aim.length()/1.8)
 	panel(ui,Rect2(250,654,780,48),Color("06182dec"),Color("245167"),24)
 	label(250,685,msg,18,WHITE,false,780)
@@ -399,6 +433,7 @@ func hud():
 	label(390,338,title,40,WHITE,false,500)
 	var desc="R to restart   /   H for home" if paused else ("Try a shorter drag for finer control" if state=="lost" else "Boosts left   %d     /     Best   %d"%[shots,profile.get_value("best",str(level),0)])
 	if mode!="campaign" and not paused:desc="Boosts left   %d"%shots if state=="won" else "Start a new run"
+	if mode=="trial" and state=="won":desc="%.2f s    /    Best %.2f s"%[elapsed,profile.get_value("time",str(trial_index),elapsed)]
 	label(390,378,desc,18,WHITE,false,500)
 	panel(ui,Rect2(490,415,300,62),MINT,MINT)
 	if mode=="custom" and not paused:

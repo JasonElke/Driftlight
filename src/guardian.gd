@@ -8,7 +8,9 @@ var cap=0
 var attacking=false
 var reach=0.
 
-func _init(spec,total):
+var region=0
+func _init(spec,total,world=0):
+	region=world
 	kind=spec[0]
 	home=Vector2(spec[1],spec[2])
 	pos=home
@@ -32,15 +34,30 @@ func update(dt,target,left):
 			attacking=fmod(clock,2.4)>1.45
 			reach=76 if attacking else 32
 		"kraken":
-			attacking=hp>0 and fmod(clock,2.4-(cap-hp)*.3)>.85
+			var phase=fmod(clock,2.4-(cap-hp)*.26)
+			attacking=hp>0 and phase>.85
 			reach=(90 if attacking else 49) if hp>0 else 0
+			if hp>0 and region>0:
+				var d=target-home
+				match region:
+					1:pos=home+Vector2(sin(clock*2)*23,0)
+					2:pos=home+Vector2(0,cos(clock*2)*18)
+					3:pos=home+Vector2.from_angle(clock*1.7)*20
+					4:pos=pos.move_toward(home+d.limit_length(24),dt*90)
+				reach-=pos.distance_to(home)
 	return reach>0 and target.distance_to(pos)<reach
 
 func paint(w):
 	if kind=="kraken" and hp==0:return
 	var c=Color("ff6582") if attacking else Color("f18bac")
 	var boss=kind=="kraken"
-	var size=31 if boss else 16
+	var size=29 if boss else 16
+	if boss:
+		c=[Color("ff86a5"),Color("ffad58"),Color("ff715b"),Color("97f0ff"),Color("df96ff")][region]
+		for i in range(-2,3):
+			var tip=pos+Vector2(i*10,-33+abs(i)*4)
+			w.draw_line(pos,tip,c,6,true)
+			w.draw_circle(tip,4,Color("ffdc71"))
 	if attacking:
 		w.draw_circle(pos,reach-16,Color(c,.23))
 		w.draw_circle(pos,reach-16,c,false,2,true)

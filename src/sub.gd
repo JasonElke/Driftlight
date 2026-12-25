@@ -6,7 +6,7 @@ const DRAG = 520.0
 
 func advance(dt: float):
 	var speed = velocity.length()
-	var step = velocity.normalized() * (speed * dt - DRAG * dt * dt / 2)
+	var step = velocity.normalized() * maxf(0., speed * dt - DRAG * dt * dt / 2)
 	var hit = move_and_collide(step)
 	if hit:
 		velocity = velocity.bounce(hit.get_normal())

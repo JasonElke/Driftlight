@@ -1,11 +1,14 @@
 extends RefCounted
 var zones=[]
 var warped=false
-var tint=Color.WHITE
+const WORLDS=["Coral Gardens","The Current","Volcanic Rift","Frozen Abyss","The Deep Unknown"]
+const HUES=["00a39f","197ad4","e95338","62d9e5","8962e5"]
+const BASES=["041728","091332","320e25","0e3059","0c0525"]
+var region=0
 
 func setup(d,index):
 	zones=d[7] if d.size()>7 else []
-	tint=[Color.WHITE,Color("78bdff"),Color("ff86ac")][mini(2,index/5)]
+	region=clampi(index/11,0,4)
 	warped=false
 
 func apply(ship,dt):
