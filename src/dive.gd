@@ -10,6 +10,7 @@ const FIELD = Rect2(56,132,1168,506)
 @onready var sub = $Sub
 @onready var w = $World
 @onready var ui = $HUD
+var ocean=preload("res://src/ocean.gd").new()
 var menu = preload("res://src/menu.gd").new()
 var level = 0
 var shots = 0
@@ -60,6 +61,8 @@ func load_dive(i):
 	menu.show_screen("")
 	level=i
 	var d=DATA.data[i]
+	ocean.setup(d,i)
+	$Sea.modulate=ocean.tint
 	for child in w.get_children():
 		w.remove_child(child)
 		child.queue_free()
@@ -99,6 +102,7 @@ func tone(freq,duration):
 	$Sound.play()
 
 func launch(v):
+	ocean.warped=false
 	checkpoint=sub.position
 	saved=pearls.duplicate()
 	shots-=1
@@ -113,6 +117,7 @@ func _physics_process(dt):
 	if menu.screen!="" or paused or state!="moving":return
 	trail.push_front(sub.position)
 	if trail.size()>35:trail.pop_back()
+	ocean.apply(sub,dt)
 	sub.advance(dt)
 	var p=sub.position
 	for m in mines:
@@ -210,6 +215,7 @@ func glow(p,r,c):
 
 func paint():
 	panel(w,FIELD,Color("00143211"),Color("5cdee65c"),12)
+	ocean.paint(w,t)
 	for a in rocks:
 		var p=vec(a)
 		var r=a[2]
@@ -289,7 +295,7 @@ func hud():
 		ui.draw_arc(Vector2(100,56+i*9),18,.25,PI-.25,24,MINT,4,true)
 	label(136,76,"DRIFTLIGHT",29)
 	var d=DATA.data[level]
-	label(363,56,"DIVE  %02d / 06"%(level+1),14,MINT,true)
+	label(363,56,"DIVE  %02d / %02d"%[level+1,DATA.data.size()],14,MINT,true)
 	label(363,85,d[0],23)
 	label(628,56,"PEARLS",14,MINT,true)
 	for i in d[4].size():
@@ -313,6 +319,7 @@ func hud():
 	var msg="Drag anywhere toward your target  •  Release to boost  •  Collect all pearls"
 	if level==1:msg="Bounce off rocks and walls  •  The last circle marks your stop"
 	if level>=2:msg="Avoid red mines  •  A hit costs one boost and resets that shot"
+	if ocean.zones:msg="Blue currents bend your path   /   Violet rings teleport your sub"
 	if pearls.is_empty():msg="Exit open  •  Reach the gold ring"
 	if state=="aim":msg="Power  %d%%     •     Right-click to cancel"%roundi(aim.length()/1.8)
 	panel(ui,Rect2(250,654,780,48),Color("06182dec"),Color("245167"),24)
@@ -321,9 +328,9 @@ func hud():
 	ui.draw_rect(Rect2(0,108,1280,612),Color("020b1cbc"))
 	panel(ui,Rect2(390,223,500,284),Color("092339"),Color("38718a"),26)
 	label(390,275,"DIVE  %02d"%(level+1),16,MINT,true,500)
-	var title="Paused" if paused else ("Out of boosts" if state=="lost" else ("Ocean cleared!" if level==5 else "Dive complete"))
+	var title="Paused" if paused else ("Out of boosts" if state=="lost" else ("Ocean cleared!" if level==DATA.data.size()-1 else "Dive complete"))
 	label(390,338,title,40,WHITE,false,500)
 	var desc="R to restart   /   H for home" if paused else ("Try a shorter drag for finer control" if state=="lost" else "Boosts left   %d     /     Best   %d"%[shots,profile.get_value("best",str(level),0)])
 	label(390,378,desc,18,WHITE,false,500)
 	panel(ui,Rect2(490,415,300,62),MINT,MINT)
-	label(490,454,"Resume" if paused else ("Retry" if state=="lost" else ("Play again" if level==5 else "Next dive")),22,Color("052135"),false,300)
+	label(490,454,"Resume" if paused else ("Retry" if state=="lost" else ("Play again" if level==DATA.data.size()-1 else "Next dive")),22,Color("052135"),false,300)
