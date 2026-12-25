@@ -14,6 +14,9 @@ var locker=preload("res://src/locker.gd").new()
 var enemies=[]
 var ocean=preload("res://src/ocean.gd").new()
 var menu = preload("res://src/menu.gd").new()
+var expedition=preload("res://src/expedition.gd").new()
+var mode="campaign"
+var current=[]
 var level = 0
 var shots = 0
 var pearls = []
@@ -62,9 +65,28 @@ func solid(shape,p):
 	w.add_child(body)
 
 func load_dive(i):
-	menu.show_screen("")
+	mode="campaign"
 	level=i
-	var d=DATA.data[i]
+	enter(DATA.data[i],i)
+	profile.set_value("game","current",i)
+	profile.save(profile_path)
+
+func begin_run(daily):
+	expedition.begin(daily)
+	mode="daily" if daily else "endless"
+	enter(expedition.room(),expedition.depth)
+
+func perk(id):
+	expedition.advance(id)
+	enter(expedition.room(),expedition.depth)
+
+func retry():
+	if mode=="campaign":load_dive(level)
+	else:begin_run(mode=="daily")
+
+func enter(d,i):
+	menu.show_screen("")
+	current=d
 	ocean.setup(d,i)
 	$Sea.modulate=ocean.tint
 	for child in w.get_children():
@@ -75,6 +97,12 @@ func load_dive(i):
 		box.size=rect.size
 		solid(box,rect.get_center())
 	locker.equip()
+	if mode=="daily":
+		locker.active=0
+		locker.bonus=0
+		locker.radius=34
+		locker.charge=false
+	elif mode=="endless":locker.radius+=expedition.pickup
 	sub.modulate=Color(locker.COLORS[locker.active])
 	shots=int(d[1])+locker.bonus
 	saved.clear()
@@ -97,8 +125,6 @@ func load_dive(i):
 	bursts.clear()
 	paused=false
 	state="ready"
-	profile.set_value("game","current",i)
-	profile.save(profile_path)
 
 func tone(freq,duration):
 	if muted:return
@@ -138,7 +164,10 @@ func _physics_process(dt):
 	for m in mines+[p] if caught else mines:
 		if p.distance_to(m)<36:
 			bursts.append([p,t,RED])
-			if locker.active==2 and locker.charge:
+			if mode=="endless" and expedition.shields>0:
+				expedition.shields-=1
+				shots+=1
+			elif locker.active==2 and locker.charge:
 				shots+=1
 				locker.charge=false
 			sub.position=checkpoint
@@ -156,6 +185,11 @@ func _physics_process(dt):
 		sub.velocity=Vector2.ZERO
 		state="won"
 		tone(1040,.45)
+		if mode!="campaign":
+			if mode=="endless":profile.set_value("run","record",maxi(expedition.depth,profile.get_value("run","record",0)))
+			if mode=="daily":profile.set_value("daily",expedition.date,maxi(shots,profile.get_value("daily",expedition.date,-1)))
+			profile.save(profile_path)
+			return
 		locker.reward(str(level))
 		var best=maxi(shots,profile.get_value("best",str(level),-1))
 		profile.set_value("best",str(level),best)
@@ -163,8 +197,10 @@ func _physics_process(dt):
 
 func next():
 	if paused:paused=false
+	elif state=="won" and mode=="endless":menu.show_screen("perk")
+	elif state=="won" and mode=="daily":menu.show_screen("home")
 	elif state=="won":load_dive((level+1)%DATA.data.size())
-	elif state=="lost":load_dive(level)
+	elif state=="lost":retry()
 
 func toggle_pause():
 	if state in ["won","lost"]:return
@@ -182,13 +218,13 @@ func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_Z:
-				if locker.active==4 and locker.charge and shots<int(DATA.data[level][1]) and state in ["ready","lost"] and not paused:
+				if locker.active==4 and locker.charge and shots<int(current[1]) and state in ["ready","lost"] and not paused:
 					sub.position=checkpoint
 					pearls=saved.duplicate()
 					shots+=1
 					locker.charge=false
 					state="ready"
-			KEY_R:load_dive(level)
+			KEY_R:retry()
 			KEY_SPACE,KEY_ENTER:next()
 			KEY_M:mute()
 	if e is InputEventMouseMotion and state=="aim":
@@ -201,7 +237,7 @@ func _input(e):
 				menu.show_screen("home")
 			elif e.position.y<110 and e.position.x>=1040:
 				if e.position.x<1100:mute()
-				elif e.position.x<1162:load_dive(level)
+				elif e.position.x<1162:retry()
 				else:toggle_pause()
 			elif menu.screen!="" or paused or state in ["won","lost"]:
 				if Rect2(490,415,300,62).has_point(e.position):next()
@@ -293,7 +329,7 @@ func paint():
 		for j in 14:w.draw_circle(b[0]+Vector2.from_angle(j*TAU/14)*f*64,4*(1-f),b[2])
 	if state=="aim" and aim.length()>8:
 		preview()
-	elif state=="ready" and level==0 and shots==5:
+	elif state=="ready" and mode=="campaign" and level==0 and shots==5:
 		for i in 7:
 			w.draw_circle(sub.position+Vector2(.8,-.6)*(36+i*18+fmod(t*22,18)),3,Color(GOLD,.94-.1*i))
 
@@ -315,15 +351,15 @@ func hud():
 	for i in 3:
 		ui.draw_arc(Vector2(100,56+i*9),18,.25,PI-.25,24,MINT,4,true)
 	label(136,76,"DRIFTLIGHT",29)
-	var d=DATA.data[level]
-	label(363,56,"DIVE  %02d / %02d"%[level+1,DATA.data.size()],14,MINT,true)
+	var d=current
+	label(363,56,"DIVE  %02d / %02d"%[level+1,DATA.data.size()] if mode=="campaign" else mode.to_upper(),14,MINT,true)
 	label(363,85,d[0],23)
 	label(628,56,"PEARLS",14,MINT,true)
 	for i in d[4].size():
 		ui.draw_circle(Vector2(637+i*25,79),8,MINT,i<d[4].size()-pearls.size(),-1.0 if i<d[4].size()-pearls.size() else 2.0,true)
 	label(823,56,"BOOSTS   "+locker.ITEMS[locker.active]+(" +" if locker.charge else ""),14,GOLD,true)
 	for i in int(d[1])+locker.bonus:
-		panel(ui,Rect2(823+i*20,70,15,17),GOLD if i<shots else Color("29364c"),Color.TRANSPARENT,4)
+		panel(ui,Rect2(823+i*18,70,15,17),GOLD if i<shots else Color("29364c"),Color.TRANSPARENT,4)
 	for i in 3:
 		var p=Vector2(1070+i*61,66)
 		panel(ui,Rect2(p-Vector2(23,23),Vector2(46,46)),Color("102b43"),Color("244762"),12)
@@ -343,6 +379,8 @@ func hud():
 	if ocean.zones:msg="Blue currents bend your path   /   Violet rings teleport your sub"
 	if enemies:
 		msg={"shark":"Sharks chase you near their nest","jelly":"Slip past the patrolling jellyfish","eel":"Launch between the electric pulses","kraken":"Kraken   /   Each pearl breaks one heart. Dodge the red pulse!"}[enemies[0].kind]
+	if mode=="endless":msg="Depth %d   /   %d shields   /   Collect pearls to earn a perk"%[expedition.depth,expedition.shields]
+	if mode=="daily":msg="Daily challenge   /   "+expedition.date+" UTC   /   Standard hull"
 	if pearls.is_empty():msg="Exit open  •  Reach the gold ring"
 	if state=="aim":msg="Power  %d%%     •     Right-click to cancel"%roundi(aim.length()/1.8)
 	panel(ui,Rect2(250,654,780,48),Color("06182dec"),Color("245167"),24)
@@ -350,10 +388,15 @@ func hud():
 	if not paused and state not in ["won","lost"]:return
 	ui.draw_rect(Rect2(0,108,1280,612),Color("020b1cbc"))
 	panel(ui,Rect2(390,223,500,284),Color("092339"),Color("38718a"),26)
-	label(390,275,"DIVE  %02d"%(level+1),16,MINT,true,500)
+	label(390,275,"DIVE  %02d"%(level+1) if mode=="campaign" else d[0],16,MINT,true,500)
 	var title="Paused" if paused else ("Out of boosts" if state=="lost" else ("Ocean cleared!" if level==DATA.data.size()-1 else "Dive complete"))
+	if mode!="campaign" and not paused:title="Dive complete" if state=="won" else "Run over"
 	label(390,338,title,40,WHITE,false,500)
 	var desc="R to restart   /   H for home" if paused else ("Try a shorter drag for finer control" if state=="lost" else "Boosts left   %d     /     Best   %d"%[shots,profile.get_value("best",str(level),0)])
+	if mode!="campaign" and not paused:desc="Boosts left   %d"%shots if state=="won" else "Start a new run"
 	label(390,378,desc,18,WHITE,false,500)
 	panel(ui,Rect2(490,415,300,62),MINT,MINT)
+	if mode!="campaign" and state=="won":
+		label(490,454,"Choose upgrade" if mode=="endless" else "Home",22,Color("052135"),false,300)
+		return
 	label(490,454,"Resume" if paused else ("Retry" if state=="lost" else ("Play again" if level==DATA.data.size()-1 else "Next dive")),22,Color("052135"),false,300)

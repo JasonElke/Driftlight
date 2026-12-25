@@ -46,9 +46,24 @@ func paint():
 			line(223,"Chart a course through the deep. Bring every pearl home.",20,MINT)
 			column([["Continue   /   %02d"%(game.level+1),func():game.load_dive(game.level)],
 				["Campaign",func():show_screen("map")],
+				["Expeditions",func():show_screen("runs")],
 				["Hangar",func():show_screen("hangar")],
 				["Settings",func():show_screen("settings")],
 				["Quit",func():get_tree().quit()]])
+		"runs":
+			line(182,"Expeditions",58)
+			line(225,"One life per run. Restarting resets your depth and perks.",18,MINT)
+			var best=game.profile.get_value("daily",Time.get_date_string_from_system(true),-1)
+			column([["Endless    /    Record %d"%game.profile.get_value("run","record",0),game.begin_run.bind(false)],
+				["Daily    /    "+("Unplayed" if best<0 else "%d left"%best),game.begin_run.bind(true)],
+				["Back",show_screen.bind("home")]])
+		"perk":
+			line(180,"Choose a dive upgrade",45)
+			line(225,"Active until the expedition ends",20,MINT)
+			var items=[]
+			for id in game.expedition.perks:
+				items.append([["+1 boost per dive","+12 pickup radius","+1 impact shield","+2 impact shields"][id],game.perk.bind(id)])
+			column(items)
 		"hangar":
 			line(155,"Hangar",50)
 			var kit=game.locker
