@@ -37,6 +37,7 @@ func vec(p):
 	return Vector2(p[0],p[1])
 
 func _ready():
+	predictor=ClassDB.instantiate("DriftPredictor") if ClassDB.class_exists("DriftPredictor") else preload("res://src/trace.gd").new()
 	add_child(menu)
 	font.base_font=FONT
 	font.variation_opentype={TextServerManager.get_primary_interface().name_to_tag("wght"):700}
@@ -280,21 +281,15 @@ func paint():
 		for i in 7:
 			w.draw_circle(sub.position+Vector2(.8,-.6)*(36+i*18+fmod(t*22,18)),3,Color(GOLD,.94-.1*i))
 
+var predictor
 func preview():
-	var d=aim.normalized()
-	var remaining=aim.length_squared()*25/1040
-	var tr=sub.global_transform
-	var hit=KinematicCollision2D.new()
-	for bounce in 6:
-		var collides=sub.test_move(tr,d*remaining,hit)
-		var length=hit.get_travel().length() if collides else remaining
-		for i in range(10,int(length),14):
-			w.draw_circle(tr.origin+d*i,3,GOLD)
-		tr.origin+=d*length
-		w.draw_circle(tr.origin,6,GOLD,false,2,true)
-		if not collides:break
-		d=d.bounce(hit.get_normal())
-		remaining-=length
+	var path=predictor.trace(sub.position,aim*5,rocks,ocean.zones)
+	var last=sub.position
+	for point in path:
+		if point.distance_to(last)>13:
+			w.draw_circle(point,3,GOLD)
+			last=point
+	w.draw_circle(path[-1],8,GOLD,false,2,true)
 
 func label(x,y,msg,size,c=WHITE,mono=false,span=-1):
 	ui.draw_string(MONO if mono else font,Vector2(x,y),msg,HORIZONTAL_ALIGNMENT_CENTER if span>0 else HORIZONTAL_ALIGNMENT_LEFT,span,size,c)

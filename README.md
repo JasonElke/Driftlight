@@ -37,3 +37,14 @@ The replay calls the game physics step with computed launch velocities. The inpu
 ## Credits
 
 Built with [Godot Engine](https://godotengine.org/license/). Space Grotesk and Space Mono are distributed under the SIL Open Font License. See art/LICENSE-grotesk.txt and art/LICENSE-mono.txt.
+
+## Native trajectory preview (macOS)
+
+The preview samples 120 steps per second, including current deflection, portals and approximate circular collisions. Godot owns the actual collisions. Near tangencies or corners the final stop may differ. To use the C++17 GDExtension, install SCons and Xcode command line tools, then run the following before opening the editor. Without the library a portable GDScript implementation runs automatically.
+
+```sh
+git clone --depth 1 --branch godot-4.4.1-stable https://github.com/godotengine/godot-cpp.git ../godot-cpp
+native/build.sh ../godot-cpp
+godot --headless --import
+godot --headless --script tests/native.gd
+```
