@@ -1,0 +1,16 @@
+extends SceneTree
+func _initialize():
+	var kit=load("res://src/locker.gd").new()
+	kit.profile=ConfigFile.new()
+	assert(not kit.select(2))
+	kit.reward("4")
+	kit.reward("4")
+	assert(kit.credits()==2 and kit.select(2))
+	assert(kit.credits()==0)
+	kit.profile.save("user://locker-test.cfg")
+	kit.profile=ConfigFile.new()
+	kit.profile.load("user://locker-test.cfg")
+	kit.equip()
+	assert(kit.active==2 and kit.charge and kit.select(2))
+	print("PASS: rewards, inventory, equip and reload")
+	quit()

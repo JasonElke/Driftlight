@@ -46,8 +46,17 @@ func paint():
 			line(223,"Chart a course through the deep. Bring every pearl home.",20,MINT)
 			column([["Continue   /   %02d"%(game.level+1),func():game.load_dive(game.level)],
 				["Campaign",func():show_screen("map")],
+				["Hangar",func():show_screen("hangar")],
 				["Settings",func():show_screen("settings")],
 				["Quit",func():get_tree().quit()]])
+		"hangar":
+			line(155,"Hangar",50)
+			var kit=game.locker
+			line(197,"%d credits    /    Earn 2 per first clear    /    Select to buy or equip"%kit.credits(),19,MINT)
+			for i in kit.ITEMS.size():
+				var status="Equipped" if i==game.profile.get_value("locker","selected",0) else ("Equip" if kit.inventory() & (1<<i) else "%d cr"%i)
+				add(Rect2(320,233+i*65,640,52),"%s     /     %s     /     %s"%[kit.ITEMS[i],kit.INFO[i],status],equip.bind(i))
+			add(Rect2(490,575,300,50),"Back",show_screen.bind("home"))
 		"settings":
 			line(182,"Settings",58)
 			column([["Sound    "+("Off" if game.muted else "On"),game.mute],
@@ -92,3 +101,8 @@ func handle(e):
 		game.tone(490,.09)
 		action.call()
 	queue_redraw()
+
+func equip(i):
+	if game.locker.select(i):
+		game.profile.save(game.profile_path)
+	else:game.tone(74,.25)

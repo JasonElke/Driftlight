@@ -10,6 +10,7 @@ const FIELD = Rect2(56,132,1168,506)
 @onready var sub = $Sub
 @onready var w = $World
 @onready var ui = $HUD
+var locker=preload("res://src/locker.gd").new()
 var enemies=[]
 var ocean=preload("res://src/ocean.gd").new()
 var menu = preload("res://src/menu.gd").new()
@@ -46,6 +47,7 @@ func _ready():
 	sub.stopped.connect(finish_shot)
 	sub.ricochet.connect(func(): tone(183,.08))
 	profile.load(profile_path)
+	locker.profile=profile
 	muted=profile.get_value("audio","mute",false)
 	if profile.get_value("video","fullscreen",false):DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	load_dive(clampi(profile.get_value("game","current",0),0,DATA.data.size()-1))
@@ -72,7 +74,10 @@ func load_dive(i):
 		var box=RectangleShape2D.new()
 		box.size=rect.size
 		solid(box,rect.get_center())
-	shots=int(d[1])
+	locker.equip()
+	sub.modulate=Color(locker.COLORS[locker.active])
+	shots=int(d[1])+locker.bonus
+	saved.clear()
 	sub.position=vec(d[2])
 	sub.velocity=Vector2.ZERO
 	sub.scale_facing=1
@@ -133,6 +138,9 @@ func _physics_process(dt):
 	for m in mines+[p] if caught else mines:
 		if p.distance_to(m)<36:
 			bursts.append([p,t,RED])
+			if locker.active==2 and locker.charge:
+				shots+=1
+				locker.charge=false
 			sub.position=checkpoint
 			sub.velocity=Vector2.ZERO
 			pearls=saved.duplicate()
@@ -140,7 +148,7 @@ func _physics_process(dt):
 			finish_shot()
 			return
 	for q in pearls.duplicate():
-		if p.distance_to(q)<34:
+		if p.distance_to(q)<locker.radius:
 			pearls.erase(q)
 			bursts.append([q,t,MINT])
 			tone(860-pearls.size()*110,.3)
@@ -148,6 +156,7 @@ func _physics_process(dt):
 		sub.velocity=Vector2.ZERO
 		state="won"
 		tone(1040,.45)
+		locker.reward(str(level))
 		var best=maxi(shots,profile.get_value("best",str(level),-1))
 		profile.set_value("best",str(level),best)
 		profile.save(profile_path)
@@ -172,6 +181,13 @@ func _input(e):
 	if e.is_action_pressed("ui_cancel"):toggle_pause()
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
+			KEY_Z:
+				if locker.active==4 and locker.charge and shots<int(DATA.data[level][1]) and state in ["ready","lost"] and not paused:
+					sub.position=checkpoint
+					pearls=saved.duplicate()
+					shots+=1
+					locker.charge=false
+					state="ready"
 			KEY_R:load_dive(level)
 			KEY_SPACE,KEY_ENTER:next()
 			KEY_M:mute()
@@ -305,8 +321,8 @@ func hud():
 	label(628,56,"PEARLS",14,MINT,true)
 	for i in d[4].size():
 		ui.draw_circle(Vector2(637+i*25,79),8,MINT,i<d[4].size()-pearls.size(),-1.0 if i<d[4].size()-pearls.size() else 2.0,true)
-	label(823,56,"BOOSTS",14,GOLD,true)
-	for i in int(d[1]):
+	label(823,56,"BOOSTS   "+locker.ITEMS[locker.active]+(" +" if locker.charge else ""),14,GOLD,true)
+	for i in int(d[1])+locker.bonus:
 		panel(ui,Rect2(823+i*20,70,15,17),GOLD if i<shots else Color("29364c"),Color.TRANSPARENT,4)
 	for i in 3:
 		var p=Vector2(1070+i*61,66)
